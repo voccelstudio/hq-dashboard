@@ -161,18 +161,6 @@ body.no-effects:after{display:none}
 }
 .side-item.active .material-symbols-outlined{color:var(--warm)}
 
-.btn-process{
-  border-radius:var(--radius-sm);
-  border:1px solid rgba(255,255,255,.18);
-  background:linear-gradient(135deg,var(--warm),var(--coral));
-  color:#201208;
-  clip-path:none;
-  box-shadow:0 8px 24px rgba(255,122,60,.26);
-  transition:transform .12s ease, box-shadow .18s ease, filter .18s ease;
-}
-.btn-process:hover{filter:brightness(1.07);box-shadow:0 12px 30px rgba(255,122,60,.34)}
-.btn-process:active{transform:translateY(1px)}
-
 /* ---------- títulos de vista ---------- */
 .view-title{
   color:#fff;
@@ -559,11 +547,7 @@ input[type=color]{
 .theme-p5 .brand{font-family:var(--font-display)!important;text-shadow:none!important;font-size:16px!important}
 .theme-p5 .view-title{text-shadow:none!important;color:#fff!important;font-size:clamp(24px,4vw,38px)!important}
 .theme-p5 .view-title:before,.theme-p5 .view-title:after{content:none!important}
-.theme-p5 .btn-process{
-  background:linear-gradient(135deg,#b48cff,#9d8bff)!important;color:#140f24!important;
-  border:1px solid rgba(255,255,255,.18)!important;clip-path:none!important;
-  font-family:var(--font-display)!important;letter-spacing:.12em!important;
-}
+
 .theme-p5 .link-card:hover{box-shadow:var(--shadow-2)!important}
 .theme-p5 .search-btn{background:linear-gradient(135deg,#b48cff,#9d8bff)!important;color:#140f24!important;border:1px solid rgba(255,255,255,.18)!important}
 .theme-p5 .viz-btn.active{background:linear-gradient(135deg,#b48cff,#9d8bff)!important;color:#140f24!important}
@@ -572,12 +556,43 @@ input[type=color]{
 .theme-p5 .pomo-display{color:var(--accent)!important}
 .theme-p5 .clock-node.local,.theme-p5 .mini-clock.local{background:linear-gradient(90deg, rgba(180,140,255,.16), transparent)!important;border-left:3px solid var(--accent)!important}
 
+/* ---------- product design: la .desc de las link-cards de lectura ---------- */
+#designLinks .link-card{justify-content:flex-start}
+#designLinks .link-card .desc{
+  margin-top:8px;
+  font-size:11px;
+  line-height:1.45;
+  color:var(--on-surface-dim);
+  display:-webkit-box;
+  -webkit-line-clamp:3;
+  line-clamp:3;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+#designLinks .link-card .icon{margin-bottom:0}
+#designLinks .link-card .category{margin-top:6px;margin-bottom:0}
+@media (max-width:600px){
+  #designLinks .link-card .desc{-webkit-line-clamp:2;line-clamp:2}
+}
+
 /* ---------- statusbar / misc ---------- */
 .statusbar .v{color:var(--warm)}
 .statusbar .ok{color:var(--success)}
 .selection-note{color:var(--cool)}
 
 /* ---------- responsive tweaks ---------- */
+/* La 5ta tab del topnav (DESIGN) hace que la barra no entre cerca de 1100px y
+   empuja .topbar-right fuera de pantalla. Se aprieta primero; si aun así no
+   entra, se oculta — el sidebar tiene las mismas vistas. */
+@media (max-width: 1240px){
+  .nav-item{padding:8px 10px;font-size:11px;letter-spacing:.07em}
+  .brand-ver{display:none}
+  .topbar{padding:0 16px;gap:10px}
+}
+@media (max-width: 1040px){
+  .nav{display:none}
+  .brand{font-size:15px}
+}
 @media (max-width: 1100px){
   .sidebar{box-shadow:24px 0 60px rgba(0,0,0,.6)}
 }

@@ -46,7 +46,12 @@ for (const r of refs) {
 }
 
 // el bundle principal no puede estar duplicado con otro .js igual
-const bundleRefs = [...html.matchAll(/<script[^>]*src="\.\/assets\/([^"]+\.js)"/g)].map((m) => m[1]);
+// un .js en assets/ tiene que estar referenciado: por <script src> o por un
+// import() dinamico (el globe se carga asi, bajo demanda, para no bloquear DCL)
+const bundleRefs = [
+  ...[...html.matchAll(/<script[^>]*src="\.\/assets\/([^"]+\.js)"/g)].map((m) => m[1]),
+  ...[...html.matchAll(/import\(\s*['"]\.\/assets\/([^'"]+\.js)['"]\s*\)/g)].map((m) => m[1]),
+];
 const onDisk = readdirSync(join(ROOT, 'assets')).filter((f) => f.endsWith('.js'));
 for (const f of onDisk) {
   if (!bundleRefs.includes(f)) warn(`ORFELINO: assets/${f} existe pero index.html no lo carga`);
@@ -130,20 +135,28 @@ if (/<script type="module"[^>]*src=/.test(html)) {
   fail('HTML: <script type="module" src> esta roto en Safari/iOS — usá type="module" inline o defer');
 }
 const moduleInline = /<script type="module">/.test(html);
-if (moduleInline && !/import\s+.*from\s+['"]three/.test(html)) {
-  warn('HTML: hay un <script type="module"> pero no importa three — el importmap podría estar sin uso');
+// el uso de three puede estar en el HTML inline o en un modulo que este importa
+// dinamicamente (assets/globe.js), asi que se mira tambien el disco
+const threeUse = (src) => /import\s+.*from\s+['"]three/.test(src);
+const threeFromDisk = readdirSync(join(ROOT, 'assets'))
+  .filter((f) => f.endsWith('.js'))
+  .some((f) => threeUse(readFileSync(join(ROOT, 'assets', f), 'utf8')));
+if (moduleInline && !threeUse(html) && !threeFromDisk) {
+  warn('HTML: hay un <script type="module"> pero nada importa three — el importmap podría estar sin uso');
 }
 
-// El CHRONOS importa three por el importmap (0.160, ESM), pero Vanta necesita
-// el THREE global de r121. Son dos Copies distintas de la misma librería en
-// cada carga: ~600KB extra que en móvil es la diferencia entre pintar y no.
-const threeModule = /import\s+\*\s+as THREE\s+from\s+['"]three['"]/.test(html);
+// El CHRONOS importa three por el importmap (0.160, ESM) desde assets/globe.js,
+// pero Vanta necesita el THREE global de r121. Son dos copias distintas de la
+// misma librería, pero ya ninguna va en el camino crítico: ambas se cargan bajo
+// demanda (globe al abrir CHRONOS, Vanta tras load/idle). ~600KB solo si el
+// usuario llega a ver esas vistas.
+const threeModule = threeUse(html) || threeFromDisk;
 const threeGlobal = /three(\.min)?\.js['"]/.test(html) && /cdnjs[^"']*three/.test(html);
 if (threeModule && threeGlobal) {
   warn(
     `HTML: se cargan DOS copias de three.js — el importmap (ESM 0.160) y el global r121 para Vanta.\n` +
-      `  -> unas 600KB duplicadas por carga. Si Vanta no usa nada de r121 que falte en 0.160,\n` +
-      `     se puede exponer el THREE del module en window y borrar el <script> de cdnjs.`
+      `  -> ya NO bloquean el arranque (ambas bajo demanda), pero si Vanta no usa nada de r121\n` +
+      `     que falte en 0.160, se puede exponer el THREE del module en window y borrar el CDN.`
   );
 }
 // el manifest debe existir y ser JSON valido

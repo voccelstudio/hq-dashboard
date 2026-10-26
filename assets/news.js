@@ -194,11 +194,13 @@ function fetchSource(src) {
     });
 }
 
-/* --- estado de salud por categoría --- */
+/* --- estado de salud por categoría ---
+   El feed se monta en varios paneles (noticias del terminal, seccion de
+   product design), así que el render recibe los ids en vez de hardcodearlos. */
 var newsHealth = {};
 
-function renderHealth(cat) {
-  var el = document.getElementById('newsHealth');
+function renderHealth(cat, healthId) {
+  var el = document.getElementById(healthId || 'newsHealth');
   if (!el) return;
   var h = newsHealth[cat];
   if (!h) { el.textContent = ''; el.removeAttribute('title'); return; }
@@ -259,8 +261,8 @@ function renderNewsEmpty(cat, reason) {
     '</div>';
 }
 
-function renderNews(cat, items, stale) {
-  var el = document.getElementById('newsList');
+function renderNews(cat, items, stale, listId) {
+  var el = document.getElementById(listId || 'newsList');
   if (!el) return;
   if (!items.length) {
     el.innerHTML = renderNewsEmpty(cat, stale);
@@ -273,21 +275,28 @@ function renderNews(cat, items, stale) {
 /* --- carga principal --- */
 var newsInFlight = {};
 
-async function loadNews(force) {
-  var cat = window.currentNewsCat || 'ARCHITECTURE';
-  var listEl = document.getElementById('newsList');
+async function loadNews(force, mount) {
+  // mount describe DÓNDE se renderiza: ids + qué categoría está activa.
+  mount = mount || window.newsMount;
+  var cat = (mount && mount.cat) || window.currentNewsCat || 'ARCHITECTURE';
+  var listId = (mount && mount.listId) || 'newsList';
+  var healthId = (mount && mount.healthId) || 'newsHealth';
+  var ns = (mount && mount.ns) || '';
+
+  var listEl = document.getElementById(listId);
   if (!listEl) return;
 
   // dedupe: si esta categoría ya se está cargando, no se dispara otra vez
-  if (newsInFlight[cat]) return newsInFlight[cat];
+  var flightKey = ns + cat;
+  if (newsInFlight[flightKey]) return newsInFlight[flightKey];
 
-  var sources = NEWS_SOURCES[cat] || NEWS_SOURCES.ARCHITECTURE;
-  var cached = readNewsCache(cat);
+  var sources = (mount && mount.sources && mount.sources[cat]) || NEWS_SOURCES[cat] || NEWS_SOURCES.ARCHITECTURE;
+  var cached = readNewsCache(ns + cat);
   var fresh = cached && !force && (Date.now() - cached.at) < NEWS_TTL;
 
   if (fresh) {
-    renderNews(cat, cached.items, false);
-    renderHealth(cat);
+    renderNews(cat, cached.items, false, listId);
+    renderHealth(cat, healthId);
     return cached.items;
   }
 
@@ -295,7 +304,7 @@ async function loadNews(force) {
   if (cached && !force) {
     renderNews(cat, cached.items.map(function (i) {
       return Object.assign({}, i, { cached: true, fetchedAt: cached.at });
-    }), false);
+    }), false, listId);
   } else if (!listEl.querySelector('.news-item-container')) {
     listEl.innerHTML = '<div class="loading">FETCHING_FEED</div>';
   }
@@ -324,9 +333,9 @@ async function loadNews(force) {
     items = items.slice(0, NEWS_MAX_ITEMS);
 
     if (items.length) {
-      writeNewsCache(cat, items, health);
-      renderNews(cat, items, false);
-      renderHealth(cat);
+      writeNewsCache(ns + cat, items, health);
+      renderNews(cat, items, false, listId);
+      renderHealth(cat, healthId);
       if (health.ok < health.total) {
         newsLog('WARN', 'NEWS', health.ok + '/' + health.total + ' feeds — ' + health.failed.join(', '));
       }
@@ -334,30 +343,60 @@ async function loadNews(force) {
     }
 
     // Cero items de la red. Último recurso: lo cacheado, mientras no expire.
-    var fallback = readNewsCache(cat);
+    var fallback = readNewsCache(ns + cat);
     if (fallback && fallback.items.length && (Date.now() - fallback.at) < NEWS_STALE_TTL) {
       renderNews(cat, fallback.items.map(function (i) {
         return Object.assign({}, i, { cached: true, fetchedAt: fallback.at });
-      }), false);
-      renderHealth(cat);
+      }), false, listId);
+      renderHealth(cat, healthId);
       newsLog('WARN', 'NEWS', 'Feeds caídos — mostrando cache de ' + cat);
       return fallback.items;
     }
 
     var rateLimited = health.failed.some(function (f) { return /short period|api key/i.test(f); });
-    renderNews(cat, [], navigator.onLine === false ? 'offline' : (rateLimited ? 'rate' : 'fail'));
-    renderHealth(cat);
+    renderNews(cat, [], navigator.onLine === false ? 'offline' : (rateLimited ? 'rate' : 'fail'), listId);
+    renderHealth(cat, healthId);
     newsLog('ERR', 'NEWS', 'Sin items en ' + cat + ' (' + health.failed.join(', ') + ')');
     return [];
   })();
 
-  newsInFlight[cat] = job;
+  newsInFlight[flightKey] = job;
   try {
     return await job;
   } finally {
-    delete newsInFlight[cat];
+    delete newsInFlight[flightKey];
   }
 }
+
+/* Monta un panel de feed: tabs de categoría, refresh, y carga inicial.
+   Un "mount" = { listId, healthId, catsId, refreshId, sources, defaultCat, ns } */
+function mountNewsFeed(m) {
+  var state = { cat: m.defaultCat, listId: m.listId, healthId: m.healthId,
+                sources: m.sources, ns: m.ns || '' };
+
+  var tabs = document.querySelectorAll('#' + m.catsId + ' .viz-btn');
+  tabs.forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      tabs.forEach(function (b) { b.classList.remove('active'); });
+      tab.classList.add('active');
+      state.cat = tab.dataset.cat;
+      if (m.onCatChange) m.onCatChange(state.cat);
+      loadNews(true, state);
+    });
+  });
+
+  var refresh = document.getElementById(m.refreshId);
+  if (refresh) {
+    refresh.addEventListener('click', function () { loadNews(true, state); });
+  }
+
+  loadNews(false, state);
+  return state;
+}
+
+// Disponible en cuanto carga este archivo: design.js lo necesita durante
+// DOMContentLoaded, que se dispara antes de que corra el bundle diferido.
+window.mountNewsFeed = mountNewsFeed;
 
 /* --- init --- */
 function initNews() {
@@ -399,33 +438,26 @@ function initNews() {
       });
   };
 
-  var tabs = document.querySelectorAll('#newsCategories .viz-btn');
-  tabs.forEach(function (tab) {
-    tab.addEventListener('click', function () {
-      tabs.forEach(function (b) { b.classList.remove('active'); });
-      tab.classList.add('active');
-      window.currentNewsCat = tab.dataset.cat;
-      loadNews(true);
-    });
-  });
-
-  var refresh = document.getElementById('refreshNewsBtn');
-  if (refresh) {
-    refresh.addEventListener('click', function () { loadNews(true); });
-  }
-
   // Reconectar: si vuelve la red y no hay nada cacheado, reintentar.
   window.addEventListener('online', function () {
     var cat = window.currentNewsCat || 'ARCHITECTURE';
     var c = readNewsCache(cat);
-    if (!c || !c.items.length) loadNews(true);
+    if (!c || !c.items.length) loadNews(true, window.newsMount);
   });
 
   // Refresco automático
   if (window.newsAutoRefresh) window.newsAutoRefresh();
 
-  // Primera carga. false = usa la cache si no venció, si no va a la red.
-  loadNews(false);
+  // Montaje del panel de noticias del terminal.
+  window.newsMount = window.mountNewsFeed({
+    catsId: 'newsCategories',
+    listId: 'newsList',
+    healthId: 'newsHealth',
+    refreshId: 'refreshNewsBtn',
+    sources: NEWS_SOURCES,
+    defaultCat: 'ARCHITECTURE',
+    onCatChange: function (cat) { window.currentNewsCat = cat; }
+  });
 }
 
 function scheduleNewsAutoRefresh() {

@@ -166,12 +166,7 @@
       sub: 'RECONNECT_RSS_NODES',
       run: function() { go('terminal'); click('refreshNewsBtn'); }
     });
-    out.push({
-      group: 'ACTION',
-      title: 'NEW SECTION',
-      sub: 'ADD_TO_PROCESS_TABLE',
-      run: function() { go('command'); click('newProcessBtn'); }
-    });
+    
     out.push({
       group: 'ACTION',
       title: 'WEB SEARCH',

@@ -26,9 +26,6 @@
 .theme-xp .side-item .material-symbols-outlined{font-size:16px}
 .theme-xp .side-item:hover{background:rgba(0,85,234,.06);color:#000}
 .theme-xp .side-item.active{background:linear-gradient(90deg,rgba(0,85,234,.1),transparent);color:#000;border-left-color:var(--accent);font-weight:700}
-.theme-xp .sidebar-footer{padding:8px 16px}
-.theme-xp .btn-process{background:linear-gradient(180deg,#FFF 0,#ECE9D8 10%,#D4D0C8 90%,#C0BBB3 100%);color:#000;border:2px solid;border-color:#FFF #7F9DB9 #7F9DB9 #FFF;font-family:Tahoma,sans-serif;font-size:11px;letter-spacing:0;clip-path:none;padding:6px 12px;min-height:28px}
-.theme-xp .btn-process:hover{background:linear-gradient(180deg,#FFF 0,#E8E4D8 10%,#CCC8BE 90%,#B8B3AB 100%)}
 .theme-xp .main{background:transparent}
 .theme-xp .view-header{margin-bottom:12px}
 .theme-xp .view-title{font-family:Tahoma,sans-serif;font-size:18px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6);letter-spacing:0;display:inline}

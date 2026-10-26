@@ -18,6 +18,8 @@ const PRECACHE = [
   './assets/features.js',
   './assets/command-palette.js',
   './assets/news.js',
+  './assets/design.js',
+  './assets/globe.js',
   './assets/style-CxH7Ekp1.css',
   './assets/features.css',
   './assets/xp-theme.css',
@@ -114,7 +116,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Assets con nombre estable (features.js, xp-theme.css, mapa.png…):
+  // Assets con nombre estable (features.js, xp-theme.css…):
   // stale-while-revalidate — respuesta instantánea, se refresca en background.
   event.respondWith(
     (async () => {
