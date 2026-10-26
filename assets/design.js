@@ -1,9 +1,9 @@
 /* ===== PRODUCT DESIGN / INDUSTRIAL DESIGN =====
    Sección dedicada a diseño industrial y de producto.
 
-   Fuentes: todas verificadas en dos capas antes de entrar acá —
+   Fuentes: todas verificadas antes de entrar acá —
      directo  (HTTP 200 + <item> o <entry> + fecha parseable) y
-     rss2json  (status:"ok" con 10 items, 6/6 respondieron bien).
+     por proxy (XML crudo leído con el mismo parser de news.js).
 */
 (function () {
   // Reusa el motor de feeds que ya está en news.js (mismo cache, timeout,

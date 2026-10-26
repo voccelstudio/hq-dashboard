@@ -1,10 +1,15 @@
 /* ===== NEWS SYSTEM =====
-   4 categorías, feeds RSS externos vía rss2json.
+   4 categorías, feeds RSS externos.
 
    Decisiones:
    - Cache por categoría en localStorage con TTL. Sin esto, cada cambio de
-     pestaña dispara N requests y rss2json (proxy gratuito, sin API key)
-     corta con "converting new feeds in a very short period".
+     pestaña dispara N requests y el proxy (r.jina.ai: 20 req/min sin key)
+     empieza a devolver 429.
+   - Transporte en cadena: directo si la fuente sirve CORS, después el proxy
+     que devuelve el XML crudo, después un proxy de respaldo. rss2json —el
+     servicio que usaba hasta ahora— devuelve 403 de Cloudflare desde
+     cualquier lado (verificado en navegador real: NetworkError), por eso
+     ya no está.
    - Timeout por feed con AbortController. Un feed colgado no debe frenar la
      categoría entera.
    - Sin contenido inventado. Si no hay red, se muestra lo último cacheado
@@ -34,9 +39,9 @@ var NEWS_SOURCES = {
     { name: 'Hacker News', url: 'https://news.ycombinator.com/rss' }
   ],
   MUSIC: [
-    { name: 'Pitchfork', url: 'https://pitchfork.com/feed/feed-news/rss' },
+    { name: 'Pitchfork', url: 'https://pitchfork.com/feed/feed-news/rss', cors: true },
     { name: 'Rolling Stone', url: 'https://www.rollingstone.com/feed/' },
-    { name: 'Consequence of Sound', url: 'https://consequence.net/feed/' },
+    { name: 'Consequence of Sound', url: 'https://consequence.net/feed/', cors: true },
     { name: 'Stereogum', url: 'https://www.stereogum.com/feed' }
   ],
   LIFESTYLE: [
@@ -45,7 +50,7 @@ var NEWS_SOURCES = {
     { name: 'Popular Mechanics', url: 'https://www.popularmechanics.com/rss' },
     { name: 'Apartment Therapy', url: 'https://www.apartmenttherapy.com/main.rss' },
     { name: 'GQ', url: 'https://www.gq.com/feed/rss' },
-    { name: 'Conde Nast Traveler', url: 'https://www.cntraveler.com/feed/rss' },
+    { name: 'Conde Nast Traveler', url: 'https://www.cntraveler.com/feed/rss', cors: true },
     { name: 'Outside', url: 'https://www.outsideonline.com/feed/' }
   ]
 };
@@ -156,42 +161,103 @@ function dedupe(items) {
   return out;
 }
 
-/* --- fetch de una fuente --- */
-function fetchSource(src) {
+/* --- transporte de una fuente ---
+   Casi ningún feed sirve CORS, así que el navegador exige un proxy. Se probó
+   todo el mercado gratuito (25/oct-2026, en navegador real, no con curl):
+     rss2json      403 challenge de Cloudflare      ❌ (lo que usaba)
+     corsproxy.io  401, pide API key                ❌
+     allorigins    5xx / timeout                    ❌ (solo de respaldo)
+     codetabs      no conecta                       ❌
+   Lo que sí anda: pedirle el XML crudo a r.jina.ai con X-Return-Format,
+   que además contesta con CORS (preflight incluido) en ~0.6 s. Cuota anónima
+   de 20 req/min por IP, por eso hay cache y por eso el orden importa. */
+var NEWS_PROXY = 'https://r.jina.ai/';                          // XML crudo
+var NEWS_PROXY_BACKUP = 'https://api.allorigins.win/raw?url=';  // respaldo
+
+/* Busca por nombre local para tolerar namespaces (dc:date, content:encoded,
+   media:content): un XML con prefijos no se puede usar con querySelector. */
+function feedChild(node, names) {
+  var kids = node.children || [];
+  for (var i = 0; i < kids.length; i++) {
+    var ln = (kids[i].localName || kids[i].nodeName || '').toLowerCase();
+    if (names.indexOf(ln) !== -1) return kids[i];
+  }
+  return null;
+}
+
+function feedText(node, names) {
+  var el = feedChild(node, names);
+  return el ? String(el.textContent || '').trim() : '';
+}
+
+function parseFeedXML(xml, src) {
+  var doc = new DOMParser().parseFromString(xml, 'text/xml');
+  if (!doc || doc.getElementsByTagName('parsererror').length) throw new Error('XML invalido');
+
+  var nodes = doc.getElementsByTagName('item');      // RSS 2.0
+  if (!nodes.length) nodes = doc.getElementsByTagName('entry');  // Atom
+  if (!nodes.length) throw new Error('sin <item>');
+
+  var out = [];
+  for (var i = 0; i < nodes.length && out.length < NEWS_PER_SOURCE; i++) {
+    var n = nodes[i];
+    var title = feedText(n, ['title']);
+    if (!title) continue;
+
+    var linkEl = feedChild(n, ['link']);
+    // RSS guarda la URL como texto; Atom la trae en el atributo href.
+    var link = linkEl ? (linkEl.getAttribute('href') || String(linkEl.textContent || '').trim()) : '';
+    var desc = feedText(n, ['description', 'summary', 'encoded']);
+    var media = feedChild(n, ['enclosure', 'content']);
+    var thumb = media ? (media.getAttribute('url') || '') : '';
+
+    out.push({
+      title: stripHTML(title),
+      desc: stripHTML(desc).slice(0, 220),
+      source: src.name,
+      url: link || '#',
+      thumb: thumb || firstImage(desc),
+      date: parseDate(feedText(n, ['pubdate', 'published', 'updated', 'date']))
+    });
+  }
+  if (!out.length) throw new Error('sin entradas con titulo');
+  return out;
+}
+
+// Devuelve {name, ok, items} o {name, ok:false, error} — nunca tira, porque
+// una fuente caída no debe frenar a las demás de la categoría.
+async function fetchSource(src) {
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, NEWS_TIMEOUT);
-  var api = 'https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(src.url);
 
-  return fetch(api, { signal: ctrl.signal })
-    .then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    })
-    .then(function (data) {
-      if (data.status !== 'ok' || !Array.isArray(data.items)) {
-        // rss2json responde 200 con status:"error" cuando el feed no existe o
-        // se pasó el rate limit. Hay que mirar el body, no solo el status HTTP.
-        throw new Error(data.message || 'feed error');
+  // Directo primero solo si la fuente sirve CORS (sin cuota ni intermediario);
+  // el último intento es directo aunque no lo sirva, por si lo habilitó.
+  var attempts = [];
+  if (src.cors) attempts.push({ url: src.url });
+  attempts.push({ url: NEWS_PROXY + src.url, headers: { 'X-Return-Format': 'html' } });
+  attempts.push({ url: NEWS_PROXY_BACKUP + encodeURIComponent(src.url) });
+  attempts.push({ url: src.url });
+
+  var last = 'sin respuesta';
+  try {
+    for (var i = 0; i < attempts.length; i++) {
+      try {
+        var init = { signal: ctrl.signal };
+        if (attempts[i].headers) init.headers = attempts[i].headers;
+        var res = await fetch(attempts[i].url, init);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return { name: src.name, ok: true, items: parseFeedXML(await res.text(), src) };
+      } catch (err) {
+        // Un timeout agota el presupuesto de la fuente entera: los intentos
+        // siguientes usarían el mismo signal ya abortado.
+        last = (err && err.name === 'AbortError') ? 'timeout' : (err && err.message) || 'error';
+        if (err && err.name === 'AbortError') break;
       }
-      return data.items.slice(0, NEWS_PER_SOURCE).map(function (r) {
-        return {
-          title: stripHTML(r.title || ''),
-          desc: stripHTML(r.description || '').slice(0, 220),
-          source: src.name,
-          url: r.link || r.guid || '#',
-          thumb: r.thumbnail || (r.enclosure && r.enclosure.link) || firstImage(r.content) || firstImage(r.description),
-          date: parseDate(r.pubDate)
-        };
-      }).filter(function (i) { return i.title; });
-    })
-    .catch(function (err) {
-      return { __error: (err && err.name === 'AbortError' ? 'timeout' : (err && err.message) || 'error') };
-    })
-    .then(function (r) {
-      clearTimeout(timer);
-      if (Array.isArray(r)) return { name: src.name, ok: true, items: r };
-      return { name: src.name, ok: false, error: r.__error };
-    });
+    }
+    return { name: src.name, ok: false, error: last };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /* --- estado de salud por categoría ---
