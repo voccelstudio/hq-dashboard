@@ -62,6 +62,7 @@
       <a class="nav-item" data-view="command" href="#command">COMMAND</a>
       <a class="nav-item" data-view="chronos" href="#chronos">CHRONOS</a>
       <a class="nav-item" data-view="design" href="#design">DESIGN</a>
+      <a class="nav-item" data-view="projects" href="#projects">PROJECTS</a>
       <a class="nav-item" data-view="themes" href="#themes">THEMES</a>
     </nav>
 
@@ -106,6 +107,10 @@
         <span class="material-symbols-outlined">precision_manufacturing</span>
         <span class="label">ROOT/PRODUCT_DESIGN</span>
       </a>
+      <a class="side-item" data-view="projects" href="#projects">
+        <span class="material-symbols-outlined">account_tree</span>
+        <span class="label">ROOT/PROJECTS</span>
+      </a>
       <a class="side-item" data-view="themes" href="#themes">
         <span class="material-symbols-outlined">palette</span>
         <span class="label">ROOT/THEMES</span>
@@ -145,6 +150,18 @@
             </div>
             <div class="news-list" id="newsList" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px;">
               <div class="loading">CONNECTING_TO_NODES</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="left"><span class="material-symbols-outlined">account_tree</span>root/projects/active.sys</div>
+            <div class="right" id="projectsDashStatus" style="font-size:10px;letter-spacing:.08em;color:var(--on-surface-dim)">--</div>
+          </div>
+          <div class="panel-body">
+            <div id="projectsDashSummary" class="projects-dash-summary">
+              <div class="loading">NO_PROJECT_DATA</div>
             </div>
           </div>
         </div>
@@ -332,6 +349,52 @@
       </div>
     </section>
 
+    <section class="view" data-view="projects" aria-labelledby="projectsTitle">
+      <div class="view-header">
+        <h1 class="view-title" id="projectsTitle">PROJECT_TRACKER</h1>
+        <div class="view-subtitle">ROOT/PROJECTS // SHEETS_UPLINK // <span id="projectsCount">0</span> NODES</div>
+      </div>
+
+      <div class="panel full">
+        <div class="panel-header">
+          <div class="left"><span class="material-symbols-outlined">account_tree</span>root/projects/tracker.sys</div>
+          <div class="right projects-header-right">
+            <span id="projectsSyncStatus" class="projects-sync-status">UPLINK: STANDBY</span>
+            <button class="icon-btn" id="projectsSyncBtn" title="Sync from Sheets" type="button" aria-label="Sync projects">
+              <span class="material-symbols-outlined">sync</span>
+            </button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="projects-meta">
+            <div class="projects-meta-item">LAST_SYNC: <span class="v" id="projectsLastSync">--</span></div>
+            <div class="projects-meta-item">SOURCE: <span class="v" id="projectsSource">--</span></div>
+          </div>
+          <div class="projects-filters">
+            <div class="projects-filter-group">
+              <div class="projects-filter-label">FRENTE</div>
+              <div class="viz-controls" id="projectContextFilters">
+                <button class="viz-btn active" data-filter="context" data-value="ALL" type="button">ALL</button>
+              </div>
+            </div>
+            <div class="projects-filter-group">
+              <div class="projects-filter-label">STATUS</div>
+              <div class="viz-controls" id="projectStatusFilters">
+                <button class="viz-btn active" data-filter="status" data-value="ALL" type="button">ALL</button>
+                <button class="viz-btn" data-filter="status" data-value="ACTIVE" type="button">ACTIVE</button>
+                <button class="viz-btn" data-filter="status" data-value="WAITING" type="button">WAITING</button>
+                <button class="viz-btn" data-filter="status" data-value="BLOCKED" type="button">BLOCKED</button>
+                <button class="viz-btn" data-filter="status" data-value="DONE" type="button">DONE</button>
+              </div>
+            </div>
+          </div>
+          <div class="projects-list" id="projectsList">
+            <div class="loading">NO_PROJECT_DATA // CONFIGURE_SHEETS_API_URL</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="view" data-view="themes" aria-labelledby="themesTitle">
       <div class="view-header">
         <h1 class="view-title" id="themesTitle">INTERFACE_THEMES</h1>
@@ -478,6 +541,16 @@
 
         <div class="modal-section">
           <h3>DATA_SYNC</h3>
+          <div class="setting-row setting-row-stack">
+            <div class="desc">
+              SHEETS_API_URL
+              <span class="hint">Google Apps Script Web App (JSON) para Project Tracker</span>
+            </div>
+            <div class="setting-input-wrap">
+              <input id="setSheetsApiUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec" spellcheck="false" autocomplete="off" />
+              <div class="setting-hint-line">Dejá vacío para usar caché/local. Se guarda en localStorage.</div>
+            </div>
+          </div>
           <div class="setting-row">
             <div class="desc">
               EXPORT / IMPORT
@@ -638,7 +711,7 @@
   var stored={};
   function store(){
     var e;
-    ['terminalTitle','commandTitle','chronosTitle','themesTitle','opName','sideOpName'].forEach(function(id){
+    ['terminalTitle','commandTitle','chronosTitle','themesTitle','projectsTitle','opName','sideOpName'].forEach(function(id){
       e=document.getElementById(id);if(e)stored[id]=e.textContent;
     });
     e=document.querySelector('.brand');if(e)stored.brand=e.innerHTML;
@@ -656,14 +729,15 @@
     txt('commandTitle','ACCESS_POINT');
     txt('chronosTitle','METAVERSE_NAV');
     txt('themesTitle','COSTUME_CHANGE');
+    txt('projectsTitle','PHANTOM_OPS');
     txt('opName','JOKER');
     txt('sideOpName','JOKER');
     var b=document.querySelector('.brand');if(b){var bv=b.querySelector('.brand-ver');b.childNodes[0].textContent='PHANTOM_SYS';if(bv)bv.textContent=' // REBEL';}
-    var nl=['LEBLANC','ACCESS','METAVERSE','COSTUME'];
+    var nl=['LEBLANC','ACCESS','METAVERSE','DESIGN','OPS','COSTUME'];
     document.querySelectorAll('.nav-item').forEach(function(n,i){if(nl[i])n.textContent=nl[i]});
-    var sl=['CAFE/LEBLANC','SHIBUYA/LINKS','MEMENTOS/MAP','BATHROOM/CFG'];
+    var sl=['CAFE/LEBLANC','SHIBUYA/LINKS','MEMENTOS/MAP','DESIGN/STUDIO','PHANTOM/OPS','BATHROOM/CFG'];
     document.querySelectorAll('.side-item .label').forEach(function(s,i){if(sl[i])s.textContent=sl[i]});
-    var st=['VELVET.ROOM<span class="sep">//</span>HANG_OUT<span class="sep">//</span><span style="color:var(--success)">HEART_SHLD</span>','SHIBUYA/LINKS // NODE_ACTIVE','PALACE_NETWORK // <span id="nodeCount">0</span> ACTIVE','AESTHETIC // REBELLION'];
+    var st=['VELVET.ROOM<span class="sep">//</span>HANG_OUT<span class="sep">//</span><span style="color:var(--success)">HEART_SHLD</span>','SHIBUYA/LINKS // NODE_ACTIVE','PALACE_NETWORK // <span id="nodeCount">0</span> ACTIVE','INDUSTRIAL_DESIGN // <span id="designSourceCount">6</span> SOURCES // OBJECTS &amp; IDEAS','PHANTOM/OPS // SHEETS_UPLINK // <span id="projectsCount">0</span> NODES','AESTHETIC // REBELLION'];
     document.querySelectorAll('.view-subtitle').forEach(function(s,i){if(st[i])s.innerHTML=st[i]});
     var ph=['<span class="material-symbols-outlined">newspaper</span>news/phantom.feed','<span class="material-symbols-outlined">my_location</span>shibuya/station.sys','<span class="material-symbols-outlined">radio</span>palace/radio.exe'];
     document.querySelectorAll('[data-view="terminal"] .panel-header .left').forEach(function(p,i){if(ph[i])p.innerHTML=ph[i]});
@@ -676,14 +750,15 @@
     txt('commandTitle','CONTROL_PANEL');
     txt('chronosTitle','WORLD_CLOCK');
     txt('themesTitle','DISPLAY_SETTINGS');
+    txt('projectsTitle','PROJECT_TASKS');
     txt('opName','XP_USER');
     txt('sideOpName','XP_USER');
     var b=document.querySelector('.brand');if(b){var bv=b.querySelector('.brand-ver');b.childNodes[0].textContent='start';if(bv)bv.textContent='';}
-    var nl=['MY_COMPUTER','CONTROL_PANEL','WORLD_CLOCK','DISPLAY'];
+    var nl=['MY_COMPUTER','CONTROL_PANEL','WORLD_CLOCK','DESIGN','PROJECTS','DISPLAY'];
     document.querySelectorAll('.nav-item').forEach(function(n,i){if(nl[i])n.textContent=nl[i]});
-    var sl=['DESKTOP/MY_COMPUTER','CONTROL_PANEL','DATE_AND_TIME','DISPLAY_SETTINGS'];
+    var sl=['DESKTOP/MY_COMPUTER','CONTROL_PANEL','DATE_AND_TIME','PRODUCT_DESIGN','MY_PROJECTS','DISPLAY_SETTINGS'];
     document.querySelectorAll('.side-item .label').forEach(function(s,i){if(sl[i])s.textContent=sl[i]});
-    var st=['SYSTEM<span class="sep">//</span>MY_COMPUTER<span class="sep">//</span><span style="color:var(--success)">CONNECTED</span>','CONTROL_PANEL // CATEGORY_VIEW','WORLD_CLOCK // <span id="nodeCount">0</span> TIMEZONES','DISPLAY_SETTINGS // APPEARANCE'];
+    var st=['SYSTEM<span class="sep">//</span>MY_COMPUTER<span class="sep">//</span><span style="color:var(--success)">CONNECTED</span>','CONTROL_PANEL // CATEGORY_VIEW','WORLD_CLOCK // <span id="nodeCount">0</span> TIMEZONES','INDUSTRIAL_DESIGN // <span id="designSourceCount">6</span> SOURCES // OBJECTS &amp; IDEAS','PROJECT_TASKS // SHEETS_UPLINK // <span id="projectsCount">0</span> NODES','DISPLAY_SETTINGS // APPEARANCE'];
     document.querySelectorAll('.view-subtitle').forEach(function(s,i){if(st[i])s.innerHTML=st[i]});
     var ph=['<span class="material-symbols-outlined">newspaper</span>my_computer/news_reader.exe','<span class="material-symbols-outlined">my_location</span>taskbar/tray_clock.exe','<span class="material-symbols-outlined">radio</span>media_player/audioseg.exe'];
     document.querySelectorAll('[data-view="terminal"] .panel-header .left').forEach(function(p,i){if(ph[i])p.innerHTML=ph[i]});
@@ -698,6 +773,7 @@
     txt('commandTitle',stored.commandTitle);
     txt('chronosTitle',stored.chronosTitle);
     txt('themesTitle',stored.themesTitle);
+    txt('projectsTitle',stored.projectsTitle);
     txt('opName',stored.opName);
     txt('sideOpName',stored.sideOpName);
     var b=document.querySelector('.brand');if(b&&stored.brand)b.innerHTML=stored.brand;
@@ -719,6 +795,7 @@
   <script src="./assets/command-palette.js"></script>
   <script src="./assets/news.js"></script>
   <script src="./assets/design.js"></script>
+  <script src="./assets/projects.js"></script>
 
 <style>
   #globeContainer canvas { display: block; max-width: 100%; }

@@ -98,13 +98,16 @@
   });
 
   /* ===== 7. EXPORT / IMPORT ===== */
+  var EXPORT_EXTRA_KEYS = ['sys_sheets_api_url', 'sys_projects_cache'];
   function exportData() {
     var data = {};
     for (var key in localStorage) {
-      if (key.indexOf('dash_') === 0) {
+      if (key.indexOf('dash_') === 0 || key.indexOf('sys_') === 0) {
         data[key] = localStorage.getItem(key);
       }
     }
+    // ensure tracker keys are included even if loop missed (defensive)
+    EXPORT_EXTRA_KEYS.forEach(function(k){ if (localStorage.getItem(k) !== null) data[k] = localStorage.getItem(k); });
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -119,10 +122,14 @@
     reader.onload = function(e) {
       try {
         var data = JSON.parse(e.target.result);
+        var count = 0;
         for (var key in data) {
+          if (!Object.prototype.hasOwnProperty.call(data, key)) continue;
           localStorage.setItem(key, data[key]);
+          count++;
         }
-        alert('IMPORT_COMPLETE: ' + Object.keys(data).length + ' keys restored.');
+        alert('IMPORT_COMPLETE: ' + count + ' keys restored.');
+        window.location.reload();
       } catch(err) {
         alert('IMPORT_ERROR: Invalid file.');
       }
